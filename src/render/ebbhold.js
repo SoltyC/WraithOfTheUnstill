@@ -23,7 +23,7 @@ import { bindEnvironment } from './environment.js';
 import { bindAtmosphere } from './atmosphereBindings.js';
 import { fastFrozenIsReady } from './babylonTweaks.js';
 import { MAT_SAMPLERS, bindMaterialLibrary } from '../materials/library.js';
-import { EBB_ORIGIN, HALL, TREAD, buildCity, createEbbholdSolids } from '../world/ebbhold.js';
+import { EBB_ORIGIN, HALL, TREAD, TIDE_WALL, buildCity, createEbbholdSolids } from '../world/ebbhold.js';
 
 const TAU = Math.PI * 2;
 /** Catmull-Rom through [t, v] points (t ascending) at t. */
@@ -195,7 +195,7 @@ export function ebbholdGeometry(city = buildCity()) {
   // ── The boxes ─────────────────────────────────────────────────────────────────────────────────────────────────────────
   city.boxes.forEach((b, i) => {
     const seed = (i * 0.6180339) % 1;
-    if (b.kind === 'column' || b.kind === 'statue') return;   // drawn as their decoration
+    if (b.kind === 'column' || b.kind === 'statue' || b.kind === 'plug') return;   // drawn as their decoration (a plug: the frost's own ice)
     let k = K.wall;
     if (b.kind === 'floor') k = b.sand ? K.sand : K.floor;
     else if (b.kind === 'plinth') k = K.wall;
@@ -230,6 +230,11 @@ export function ebbholdGeometry(city = buildCity()) {
     }
     if (b.kind === 'prop') { prop(b, seed); return; }
     box(b.x0, b.x1, b.y0, b.y1, b.z0, b.z1, k, seed);
+    if (b.kind === 'tidewall') {
+      // The tide-wall's pier: a bronze band where the old water stood (a metre down) and a coping proud of its faces.
+      box(b.x0 - 0.1, b.x1 + 0.1, b.y1 - 1.3, b.y1 - 0.95, b.z0, b.z1, K.trim, seed);
+      box(b.x0 - 0.15, b.x1 + 0.15, b.y1 - 0.25, b.y1, b.z0 + 0.05, b.z1 - 0.05, K.wall, seed);
+    }
     if (b.kind === 'plinth') {
       // A statue's plinth: a moulded base and a bronze band under its top.
       box(b.x0 - 0.25, b.x1 + 0.25, b.y0, Math.min(b.y1, b.y0 + 3.6), b.z0 - 0.25, b.z1 + 0.25, K.wall, seed);
@@ -404,8 +409,9 @@ export function ebbholdGeometry(city = buildCity()) {
 /** The waters' surfaces (world): the hall's drowned floor, the nursery, the undercroft's pool. */
 export function ebbholdWaterQuads(city = buildCity()) {
   const O = EBB_ORIGIN, out = [];
-  for (const a of city.airs) if (a.water !== null && a.water < a.y1 - 0.05) out.push({ x0: a.x0 + O.x, x1: a.x1 + O.x, z0: a.z0 + O.z, z1: a.z1 + O.z, level: a.water + O.y, depth: a.water - a.y0 });
-  for (const p of city.pools) out.push({ x0: p.x0 + O.x, x1: p.x1 + O.x, z0: p.z0 + O.z, z1: p.z1 + O.z, level: p.water + O.y, depth: 2.7 });
+  // (The hall's water stops inside the tide-wall: the bay behind it is its own pool, its level moved in the fight.)
+  for (const a of city.airs) if (a.water !== null && a.water < a.y1 - 0.05) out.push({ x0: a.x0 + O.x, x1: (a.id === 'tideHall' ? (TIDE_WALL.x0 + TIDE_WALL.x1) / 2 : a.x1) + O.x, z0: a.z0 + O.z, z1: a.z1 + O.z, level: a.water + O.y, depth: a.water - a.y0 });
+  for (const p of city.pools) out.push({ id: p.id, x0: p.x0 + O.x, x1: p.x1 + O.x, z0: p.z0 + O.z, z1: p.z1 + O.z, level: p.water + O.y, depth: p.id === 'bay' ? p.water - HALL.floor : 2.7 });
   return out;
 }
 

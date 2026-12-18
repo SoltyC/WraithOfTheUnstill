@@ -23,6 +23,10 @@ export const SLITS = Array.from({ length: 6 }, (_, k) => [25 + k * 42 - 1.5, 25 
 export const BEAM_DIR = (() => { const v = [0.32, -1, 0.22], l = Math.hypot(...v); return v.map((c) => c / l); })();
 /** The great pillars: two rows (local x, ±z), square 9 m across the flats. */
 export const PILLARS = { x: [40, 80, 180, 220], z: 23, s: 9 };
+/** The tide-wall across the bay's mouth (local): its faces, top, the three sluices (centre z, half width) and the piers between. */
+export const TIDE_WALL = { x0: 222, x1: 226, top: -49.6, sluices: [-12, 0, 12], hw: 3, piers: [[-45, -15], [-9, -3], [3, 9], [15, 45]] };
+/** The bay behind it: its water is its own (the pen; its level falls in the fight). */
+export const BAY = { x0: 226, x1: 260, z0: -45, z1: 45 };
 /** WGSL: slitMask(local xz on the roof) → 0..1 (soft-edged), beamAt(local point) → how much of the sea-light reaches it. */
 export const BEAM_WGSL = /* wgsl */ `
 const EBB_O: vec3f = vec3f(${-4700}.0, ${400}.0, ${-1400}.0);
@@ -119,6 +123,12 @@ export function buildCity() {
   B(127, 133, 0, 0.5, -3, 3, 'plinth'); B(128.8, 131.2, 0.5, 1.6, -1.2, 1.2, 'prop', { prop: 'register' });
   // Down into the drowned depth from the landing's south edge (and up out of it).
   ramp(land.x0 + 2, land.x1 - 4, -24, -20, H.water - 2, 0, 'x');
+  // The tide-wall (F9, the Listener's pen: docs/phase-10/listener-design.md part 2): the Shapers' breakwater across the mouth of
+  // the bay under the landing, its top just awash (walked on), pierced by three sluices. Each sluice has an ice plug that is
+  // solid only while the fight has it frozen (createEbbholdSolids: toggle).  The bay's water is its own pool, so it can fall.
+  for (const [z0, z1] of TIDE_WALL.piers) B(TIDE_WALL.x0, TIDE_WALL.x1, H.floor, TIDE_WALL.top, z0, z1, 'tidewall');
+  TIDE_WALL.sluices.forEach((z, i) => B(TIDE_WALL.x0 + 0.2, TIDE_WALL.x1 - 0.2, H.floor, TIDE_WALL.top + 0.1, z - TIDE_WALL.hw, z + TIDE_WALL.hw, 'plug', { toggle: 'plug' + i }));
+  pools.push({ ...BAY, water: H.water, id: 'bay', hard: true });
 
   // ── Galleries in three tiers on the long walls, their stairs, the bridges ────────────────────────────────────────────────
   const GD = 12;
@@ -251,6 +261,8 @@ export function buildCity() {
     platform: [124, 0, 8, 1.5708],
     gallery: [60, H.g1, HW - 8, 1.5708],
     well: [130, H.water + 0.4, -30, 1.5708],
+    // On the landing above the bay, by the stair's head: the tide-wall and the hall's water below (the Listener's fight).
+    tidewall: [254, 0, -14, -1.5708],
   };
   const exit = { x0: L - 2.5, x1: L, z0: -14, z1: 14, y0: -1, y1: 6 };
   return { boxes, airs, pools, lamps, glows, decor, spawns, exit };
@@ -298,13 +310,16 @@ export function createEbbholdSolids(city = buildCity()) {
   const X0 = new Float64Array(n), X1 = new Float64Array(n), Y0 = new Float64Array(n), Y1 = new Float64Array(n), Z0 = new Float64Array(n), Z1 = new Float64Array(n);
   const KIND = new Uint8Array(n);   // 1 stood on (floors, flights), 2 blocks, 3 ceiling
   const RAMP = boxes.map((b) => !!b.ramp);
+  // Boxes that exist only while switched on (the sluices' ice plugs): off at the start.
+  const OFF = new Uint8Array(n), TOGGLE = new Map();
+  for (let i = 0; i < n; i++) if (boxes[i].toggle) { OFF[i] = 1; TOGGLE.set(boxes[i].toggle, i); }
   for (let i = 0; i < n; i++) {
     const b = boxes[i];
     X0[i] = b.x0 + O.x; X1[i] = b.x1 + O.x; Y0[i] = b.y0 + O.y; Y1[i] = b.y1 + O.y; Z0[i] = b.z0 + O.z; Z1[i] = b.z1 + O.z;
     KIND[i] = b.kind === 'ceiling' ? 3 : b.kind === 'floor' || b.ramp ? 1 : 2;
   }
   const airs = city.airs.map((a) => ({ id: a.id, x0: a.x0 + O.x, x1: a.x1 + O.x, z0: a.z0 + O.z, z1: a.z1 + O.z, y0: a.y0 + O.y, y1: a.y1 + O.y, water: a.water === null ? NaN : a.water + O.y }));
-  const pools = city.pools.map((p) => ({ x0: p.x0 + O.x, x1: p.x1 + O.x, z0: p.z0 + O.z, z1: p.z1 + O.z, water: p.water + O.y }));
+  const pools = city.pools.map((p) => ({ id: p.id || null, hard: !!p.hard, x0: p.x0 + O.x, x1: p.x1 + O.x, z0: p.z0 + O.z, z1: p.z1 + O.z, water: p.water + O.y }));
   const STEP = 0.7, R = 0.38, BODY = 1.75;
   const top = (i, x, z) => (RAMP[i] ? (S.treads ? treadTop(boxes[i], x - O.x, z - O.z) : boxTop(boxes[i], x - O.x, z - O.z)) + O.y : Y1[i]);
   const bot = (i, x, z) => (RAMP[i] ? boxTop(boxes[i], x - O.x, z - O.z) - 1.2 + O.y : Y0[i]);
@@ -318,12 +333,18 @@ export function createEbbholdSolids(city = buildCity()) {
     treads: false,
     qx: 0.5, qz: 0.5, qy: 0.5, h: 0.5, lv: 0.5,
     contains(x, z) { return x > S.x0 && x < S.x1 && z > S.z0 && z < S.z1; },
+    /** Switch a toggled box (its `toggle` name) on or off. */
+    toggle(name, on) { const i = TOGGLE.get(name); if (i !== undefined) OFF[i] = on ? 0 : 1; },
+    /** Is a toggled box on? */
+    isOn(name) { const i = TOGGLE.get(name); return i !== undefined && OFF[i] === 0; },
+    /** A pool's water level (local metres; its `id`), for a level that moves (the bay). */
+    setPoolLevel(id, level) { for (let k = 0; k < pools.length; k++) if (pools[k].id === id) pools[k].water = level + O.y; },
     /** Ground under (qx, qz) not above ref + STEP → h (−1e4: none). */
     floorQ() {
       const x = S.qx, z = S.qz, lim = S.ref + STEP;
       let h = -1e4;
       for (let i = 0; i < n; i++) {
-        if (KIND[i] === 3 || x < X0[i] || x > X1[i] || z < Z0[i] || z > Z1[i]) continue;
+        if (KIND[i] === 3 || OFF[i] === 1 || x < X0[i] || x > X1[i] || z < Z0[i] || z > Z1[i]) continue;
         const t = top(i, x, z);
         if (t <= lim && t > h) h = t;
       }
@@ -333,7 +354,8 @@ export function createEbbholdSolids(city = buildCity()) {
     levelQ() {
       const x = S.qx, z = S.qz, y = S.ref + 0.5;
       let lv = NaN;
-      for (let k = 0; k < pools.length; k++) { const p = pools[k]; if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && y < p.water + 3) lv = p.water; }
+      // (A hard pool is the level at every height inside it: the bay, its own water under the hall's air.)
+      for (let k = 0; k < pools.length; k++) { const p = pools[k]; if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && (p.hard || y < p.water + 3)) lv = p.water; }
       if (lv !== lv) for (let k = 0; k < airs.length; k++) {
         const r = airs[k];
         if (x >= r.x0 - 0.5 && x <= r.x1 + 0.5 && z >= r.z0 - 0.5 && z <= r.z1 + 0.5 && y >= r.y0 - 1.5 && y <= r.y1) { lv = r.water; if (lv === lv) break; }
@@ -344,7 +366,7 @@ export function createEbbholdSolids(city = buildCity()) {
     push(p, v) {
       const yb = p.y + 0.25, yt = p.y + BODY;
       for (let i = 0; i < n; i++) {
-        if (p.x < X0[i] - R || p.x > X1[i] + R || p.z < Z0[i] - R || p.z > Z1[i] + R) continue;
+        if (OFF[i] === 1 || p.x < X0[i] - R || p.x > X1[i] + R || p.z < Z0[i] - R || p.z > Z1[i] + R) continue;
         const k = KIND[i];
         if (k === 3) {
           if (p.x > X0[i] && p.x < X1[i] && p.z > Z0[i] && p.z < Z1[i] && yt > Y0[i] && p.y < Y0[i]) { p.y = Y0[i] - BODY; if (v.y > 0) v.y = 0; }
@@ -376,7 +398,7 @@ export function createEbbholdSolids(city = buildCity()) {
       for (let k = 0; k < airs.length && !inAir; k++) { const r = airs[k]; inAir = x > r.x0 - 1 && x < r.x1 + 1 && z > r.z0 - 1 && z < r.z1 + 1 && y > r.y0 - 3 && y < r.y1; }
       if (!inAir) return true;
       for (let i = 0; i < n; i++) {
-        if (x < X0[i] || x > X1[i] || z < Z0[i] || z > Z1[i]) continue;
+        if (OFF[i] === 1 || x < X0[i] || x > X1[i] || z < Z0[i] || z > Z1[i]) continue;
         if (y > bot(i, x, z) && y < top(i, x, z)) return true;
       }
       return false;

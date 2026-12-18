@@ -98,3 +98,76 @@ for the city (above). The figure's checkpoint is the user's, on film, before it 
 
 **Playtest (part 1):** its head turns to the loudest noise within 0.5 s, back to its hands within 3 s of quiet; it never turns to
 a Drowned; the figure costs ≤ 1 ms a frame on the bench (one more cloth, at a person's resolution).
+
+---
+
+## Part 2: the fight, held to the hall as built (review 2026-12-18, per `.claude/skills/wraith-design`)
+
+F3 (skim) and F4 (Surge, Draw, Undertow) now exist, so the fight can be built. This review fits the brief to the Tide Hall's
+real geometry (`world/ebbhold.js`) and to rules the user set after the brief was written.
+
+### The feature, in one sentence
+
+Woken by the Wraith in the drowned floor of the hall, the Listener sinks and hunts every sound through the water; the Wraith
+pens it behind the old tide-wall of the sea-doors, draws the pen dry until it is stranded, and at its bowed face, standing still,
+draws the last water out of it: the release that kills everyone it held.
+
+- **Pillar:** 3 (Release, not kill; told as a lie), 5 (Learn by reading: its ear is the whole discovery), 2 (the world answers:
+  the water level falls for real, the ice holds and melts).
+- **Loop layer:** 5–15 minutes (the fight); the chapter's climax (session).
+- **Aesthetic:** dread (hunted by something unseen), then pity (stranded, breathing, bowing its head to you).
+
+### The arena, made concrete
+
+- **The floor of the hall:** open water at −50 from the west gate to the sea-doors, 260 × 90 m, the four great pillars rising out
+  of it, the causeway 50 m overhead. The Wraith reaches it by the stair from the landing (already built) or by falling.
+- **The pen (new):** the bay under the landing, between the sea-doors and the last pair of pillars. The Shapers' **tide-wall**
+  closes it: a breakwater across the mouth (x 222–226), its top just awash (−49.6, walkable, so the quiet walk works on it),
+  pierced by **three sluices** 6 m wide. The pen's water is its own once all three are shut, so its level can fall.
+
+### The phases (as they will be built)
+
+| Phase | What happens | Telegraph (through material) | Solutions |
+|---|---|---|---|
+| **Waking** | The Wraith comes down to the water. The strand goes out; the Listener lifts its head, opens its hands and sinks off its plinth. **Tide and the skim are lent** (unlocked and in hand, like the Walker's Stone). | Its head turns to the Wraith; the water draws back from the Wraith's feet. | — |
+| **Hunt** (Hear + Herd) | It moves unseen under the water to the last sound loud enough to hear (the quiet walk is not). Near the sound: a strike. Its goal for the player: get it into the pen and shut all three sluices behind it. | A bulge and a V of ripples where it goes (always visible on the still water); before a strike, **the water runs out from under the spot** (a trough opening 7 m across, 1.3 s), then the hand comes up. | Surge as a decoy into the pen (its front is a sound); be the bait: skim in through a sluice, out by the stair, then shut it; Crystallize a sluice to plug it with ice (a cast is loud: do it while it hunts elsewhere). |
+| **Strand** | Penned: Draw from the pen's water lowers its level for real (the drawn mass thrown away is a Surge: a sound, so aim it away). The ice plugs melt on a clock (75 s; a new Crystallize renews one). A plug that goes lets the hall's water back in, and it is free again. | The level visibly falls; the figure is seen whole for the first time as the water goes; cracks in a plug before it fails. | Draw in bursts within the focus budget; keep the plugs renewed; stay quiet on the wall (it still strikes at sound within its reach). |
+| **The last breath** | Stranded (the pen below −68): it leans on the tide-wall, its hands on the wall to either side, its head bowed to the middle. At its face: **one long Draw** (the water drawn out of it, held 3 s), **then Undertow** at its feet. | Its breathing is the only sound. Its head lifts toward any sound on the wall, and a hand rises before it sweeps. | Walk to its face quietly; cast once you're there. |
+
+**Changes from the brief, and why:**
+1. **No climb (decision recorded, per the brief's rule 6).** The Frost Warden, the Bellwether, the Long Walker and the Ember Warden
+   all end in a climb. A fifth climb would make the ending a formula. Here the last approach is **a quiet walk along the wall to its
+   face**. The Hear rule pays off at the end, and the beat is the pity the brief asks for. The cut also removes the riskiest art:
+   a 20× cloth body lying on its side has no pose yet (it would need a generated motion clip, `motion-gate.md`).
+2. **A death resets the whole fight** (user rule, 25 Nov 2026: every boss fight). This replaces the brief's checkpoint at each
+   phase boundary. The fight is kept short to make up for it (target: 6–10 min).
+3. **"Herd at the sea-doors, strand in the well" become one place:** the pen is both. The plinth in the west keeps the waking.
+
+### Against the roster (five axes): unchanged from part 1, still clear
+
+Target hidden, then seen whole only when stranded; win: find, herd, strand, draw dry; discovery: how it perceives; arena: a hall
+whose water falls in the fight; tempo: stalking, then sudden. It differs from every Warden on all five. With the climb cut it
+also differs from all four on the ending.
+
+### Smells
+
+| Smell | Verdict |
+|---|---|
+| Bare core is not fun | **NOT ASSESSED.** Core: moving under the threat of being heard. Bot: walk, run, skim and Surge on the hall's water; it must reach the sound and strike within 6 s of a loud one, and never strike after only the quiet walk. The feel is the user's. |
+| Dominant strategy | **Present, addressed:** the quiet walk is safe but cannot win. A plug needs a cast (loud); the pen needs it lured in (noise: a Surge or a skim); the plugs melt, so dawdling costs. |
+| No opportunity cost | Clear: noise is the price of speed and of every cast; Draw costs focus; the melt clock. |
+| Lying or missing telegraph | **Risk, addressed:** an unseen striker. Its course is always written on the water (the V); every strike opens a 7 m trough for 1.3 s first (≥ 10 m readable). **NOT ASSESSED on presets:** needs the RX 9070 or the 3060; only SwiftShader is available in this session. |
+| Complexity over depth | Clear: one rule (sound), one place to bring it to, one breath. |
+| Reskinned Warden | Clear (above). |
+| Forced resonance | Clear: it hunts sound because sound breaks the hold. |
+| Graphics without play | Clear: the falling water is the progress, the V is the telegraph. |
+| Gate without warning | Clear: critical path is Tide (lent at the waking) plus Frost (Crystallize). Gale and Stone are not needed. |
+| Scope mismatch | **Present:** the pose work (lying on its side), the plug ice look and its sound are art jobs. Fix: build the logic and the play first with the figure's existing standing pose and existing effects; list what's missing. |
+
+### Verdict
+
+**Keep, with the changes above.** Build the logic as a pure module (`game/listener/fight.js`, tested), then the system that drives
+the figure, the water, the plugs and the release. The release hands over to the existing cutscene (`director.playCutscene('release')`).
+
+**Playtest (bot, `tools/bot`):** time and deaths per phase; how many strikes followed a Surge rather than the Wraith (decoy against
+bait); the share of time spent quiet; that the pen's level only falls while it is sealed; that a death puts everything back.

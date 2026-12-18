@@ -254,10 +254,10 @@ export async function createWater(scene, clipmap, atmo, wind, streamer, ripples,
     idx.push(a0, a2, a1, a0, a3, a2);
     riverQuads++;
   }
-  const meshOf = (name, P, I, Fl, absorb) => {
+  const meshOf = (name, P, I, Fl, absorb, updatable = false) => {
     const mesh = new Mesh(name, scene);
-    const vd = new VertexData(); vd.positions = new Float32Array(P); vd.indices = new Uint32Array(I); vd.applyToMesh(mesh, false);
-    mesh.setVerticesData('flow', new Float32Array(Fl), false, 4);
+    const vd = new VertexData(); vd.positions = new Float32Array(P); vd.indices = new Uint32Array(I); vd.applyToMesh(mesh, updatable);
+    mesh.setVerticesData('flow', new Float32Array(Fl), updatable, 4);
     mesh.alwaysSelectAsActiveMesh = true; mesh.doNotSyncBoundingInfo = true; mesh.freezeWorldMatrix();
     mesh.alphaIndex = absorb ? 0 : 1;
     return mesh;
@@ -370,7 +370,7 @@ export async function createWater(scene, clipmap, atmo, wind, streamer, ripples,
     /** A sealed interior's rooms (world/ebbhold.js: contains(x, z); qx, qz → levelQ() → lv), asked first, or null. */
     interior: null,
     /** The interior's rooms' water (render/ebbhold.js ebbholdWaterQuads): one more mesh pair on the lakes' materials. */
-    addInterior(quads) {
+    addInterior(quads, opt = {}) {
       const P = [], I = [], F = [];
       for (const q of quads) {
         const b = P.length / 3;
@@ -378,9 +378,24 @@ export async function createWater(scene, clipmap, atmo, wind, streamer, ripples,
         for (let k = 0; k < 4; k++) F.push(0, 0, q.depth, -2);   // flow.w −2: still water of a known depth (no terrain under it)
         I.push(b, b + 2, b + 1, b, b + 3, b + 2);
       }
-      const ms = [meshOf('interiorAbsorb', P, I, F, true), meshOf('interiorSurface', P, I, F, false)];
+      const tag = opt.name || 'interior';
+      const ms = [meshOf(tag + 'Absorb', P, I, F, true, !!opt.movable), meshOf(tag + 'Surface', P, I, F, false, !!opt.movable)];
       ms[0].material = absorb.mat; ms[1].material = surface.mat;
       water.meshes.push(...ms);
+      if (opt.movable) {
+        // A level that moves (the Listener's bay): every vertex to the new level, its depth down to the floor under it.
+        const P1 = new Float32Array(P), F1 = new Float32Array(F), y0 = quads.map((q) => q.level), d0 = quads.map((q) => q.depth);
+        let at = NaN;
+        ms.setLevel = (level) => {
+          if (level === at) return;
+          at = level;
+          for (let k = 0; k < quads.length; k++) for (let v = 0; v < 4; v++) {
+            P1[(k * 4 + v) * 3 + 1] = level;
+            F1[(k * 4 + v) * 4 + 2] = Math.max(0.05, d0[k] + level - y0[k]);
+          }
+          for (const m of ms) { m.updateVerticesData('position', P1); m.updateVerticesData('flow', F1); }
+        };
+      }
       return ms;
     },
     levelQ() {

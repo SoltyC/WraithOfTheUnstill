@@ -522,6 +522,29 @@ Level 1 (flanking allowed). **All must be beatable with Frost alone,** because T
 
 Replaces the sketch in `gameplay-design.md` §5. See *Warden brief* below.
 
+**Part 2 built 2026-12-18** (design review: `listener-design.md` part 2; logic `game/listener/fight.js`, 19 tests; system
+`systems/listenerFight.js`, 7 tests over the real city; playtest page: *The Listener*, `?title=0&ebbhold=tidewall`):
+- **The arena:** a tide-wall across the bay under the landing (`world/ebbhold.js TIDE_WALL`: top −49.6, walkable), three
+  sluices with ice plugs that are solid only while frozen (`S.toggle`), and the bay's water as its own pool (`BAY`, a *hard*
+  pool; its water mesh is movable: `render/water.js addInterior(…, { movable })`).
+- **Waking:** coming down to the hall's water. Tide is lent (unlocked and in hand).
+- **Hunt:** it goes at 6.5 m/s to the last sound loud enough (≥ 0.14, within 20 m of the water: not the causeway) and strikes
+  there. Telegraph: the water runs out from under the spot for 1.3 s (troughs and rings) while its hooded head rises; then the
+  hand. 40 % of health within 6 m. A V of ripples marks its course. Surge fronts are decoys (counted in `stats.decoys`).
+- **Pen:** it goes through a sluice only while it is open; a Crystallize within 5 m of a sluice plugs it (the frost's own
+  formation, lifted to the waterline). Plugs hold 75 s (cracks at 12 s left). All three shut with it in the bay: penned.
+- **Strand:** a Draw held in the bay at full mass lowers its level 1.4 m/s; a thawed plug lets the hall's water back in at
+  5 m/s, and it is free. At −68 it is stranded: it stands on the bay's floor and leans on the wall, its hands on its top, its head
+  bowed to the middle, and every plug is renewed (the last clock).
+- **The last breath:** within 5 m of its face on the wall, the Draw held on it at full mass for 3 s (its cowl light goes out),
+  then the Undertow at its feet within 8 s. It still lashes at a sound on the wall near its head until it is drawn.
+- **Release:** flag `ebb:listener-released`; the figure back on its plinth for the release cutscene (`director.playCutscene
+  ('release')`), spent (head bowed, not listening) after it. A death resets the whole fight; so does leaving the city.
+- **Not done / not assessed:** no human or GPU run (this session had no GPU: SwiftShader can't start the renderer); its
+  readability on presets; the figure's look under the water and on the wall; its pose while stranded (standing, leaning: no
+  lying pose without a motion clip); sounds of its own (existing SFX used: rumble, boom, toll, crunch, shatter); the bay's water
+  only moves as a flat plane (no falling-water look at the sluices); the cutscene's shots don't yet show the fight's ending.
+
 **Checkpoint: the user plays the fight.**
 
 ### F10 — The camp, quests, Echoes and robes (2–3 sessions)

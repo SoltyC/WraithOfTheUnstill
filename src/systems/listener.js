@@ -27,12 +27,18 @@ export function addListenerSystem(g) {
   if (!api || !city || g.capture) return null;
   const { clock, loop } = g;
   const base = O.y + LISTENER.base;
-  // It stands on its plinth: its own ground (the well's floor is under 18 m of stone).
-  const ground = { qx: 0.5, qz: 0.5, h: base, sample() { this.h = base; }, covers() { return true; } };
+  // It stands on its plinth: its own ground (the well's floor is under 18 m of stone). The fight moves it (st.base: world y).
+  const ground = { qx: 0.5, qz: 0.5, h: base, sample() { this.h = st.base; }, covers() { return true; } };
   const n = api.make('listener', null, 'listener', [LISTENER.x + O.x, LISTENER.z + O.z], { tint: null, interact: false, ground });
   n.noLook = true; n.warm = true; n.lookYaw = 0; n.lookPitch = 0;
   n.view.cowlLight = 0.35;
-  const st = { on: true, x: LISTENER.x + O.x, z: LISTENER.z + O.z, yaw: LISTENER.yaw, attend: 0, aim: [0, 0], want: [0, 0], cupped: true };
+  const st = { on: true, x: LISTENER.x + O.x, z: LISTENER.z + O.z, yaw: LISTENER.yaw, attend: 0, aim: [0, 0], want: [0, 0], cupped: true,
+    /** Its feet (world y): the plinth's top, or wherever the fight has it. */
+    base,
+    /** The fight's hands (world: left x y z, right x y z), or null: cupped at the water. */
+    hands: null,
+    /** Spent: its head bowed, no longer listening (after the release). */
+    still: false };
   n.brain = (nn) => { nn.x = st.x; nn.z = st.z; nn.vx = 0; nn.vz = 0; nn.yaw = st.yaw; nn.hide = !st.on || !city.active; };
   const reach = new Reach(); reach.hands = 3; reach.fade = 2.5;
   const T = reach.handT, xf = n.xf;
@@ -53,7 +59,9 @@ export function addListenerSystem(g) {
     // Hands cupped at the water in front of it, a little apart: holding the strand.
     const sy = Math.sin(st.yaw), cy = Math.cos(st.yaw), s = xf.s;
     const fx = st.x + sy * 0.34 * s, fz = st.z + cy * 0.34 * s, wy = O.y + LISTENER.water + 0.15;
-    put(0, fx + cy * 0.07 * s, wy, fz - sy * 0.07 * s); put(3, fx - cy * 0.07 * s, wy, fz + sy * 0.07 * s);
+    const Hh = st.hands;
+    if (Hh) { put(0, Hh[0], Hh[1], Hh[2]); put(3, Hh[3], Hh[4], Hh[5]); }
+    else { put(0, fx + cy * 0.07 * s, wy, fz - sy * 0.07 * s); put(3, fx - cy * 0.07 * s, wy, fz + sy * 0.07 * s); }
     if (n.view.wraith.performance !== reach) { reach.restart(); n.view.wraith.performance = reach; }
     // Where its head is (world), for the aim.
     const hd = n.view.wraith.body.head;
@@ -61,6 +69,7 @@ export function addListenerSystem(g) {
     // What it listens to: a shot's point, or the loudest sound in the hall, held a while after it has gone; else its hands.
     const nz = g.noise, L = listener.lookAt;
     if (L) { aimAt(H[0], H[1], H[2], st.yaw, L[0] + O.x, L[1] + O.y, L[2] + O.z, st.want); st.attend = LISTEN.hold; }
+    else if (st.still) { st.want[0] = 0; st.want[1] = LISTEN.pitchDown; }
     else if (nz && nz.level >= LISTEN.heard) { aimAt(H[0], H[1], H[2], st.yaw, nz.x + O.x, nz.y + O.y, nz.z + O.z, st.want); st.attend = LISTEN.hold; }
     else if ((st.attend -= dt) <= 0) { st.want[0] = 0; st.want[1] = 0; }
     // The head goes there slowly, easing in and out (a giant's neck).

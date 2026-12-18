@@ -187,7 +187,11 @@ export async function createWorld(g) {
   const ebbholdView = ebbMod.createEbbholdView(scene, atmosphere, content.clipmap, matLib);
   shadows.addCaster(ebbholdView.mesh, ebbholdView.makeShadowMaterial, 2);
   bindShadows(ebbholdView.material, shadows);
-  ebbholdView.waterMeshes = water.addInterior(ebbMod.ebbholdWaterQuads());
+  const ebbWaters = ebbMod.ebbholdWaterQuads();
+  ebbholdView.waterMeshes = water.addInterior(ebbWaters.filter((q) => q.id !== 'bay'));
+  // The bay behind the tide-wall: its own pair, its level moved by the Listener's fight (systems/listenerFight.js).
+  ebbholdView.bayWater = water.addInterior(ebbWaters.filter((q) => q.id === 'bay'), { name: 'bay', movable: true });
+  ebbholdView.waterMeshes.push(...ebbholdView.bayWater);
   ebbholdView.freeze();
   // The cutscenes' crowd (Phase 10 U6): robes baked in a worker after load, played back on the GPU.
   const crowd = (await import('../render/crowd.js')).createCrowd(scene, atmosphere, content.clipmap);
