@@ -14,6 +14,7 @@ import { BRDF_WGSL } from './brdf.wgsl.js';
 import { MATERIALS_DECL, MATERIALS_WGSL } from './materials.wgsl.js';
 import { WIND_DECL, WIND_WGSL } from './wind.wgsl.js';
 import { ASH_WGSL } from './ash.wgsl.js';
+import { LEAF_WGSL, GROUND_LIGHT_WGSL } from './leaf.wgsl.js';
 
 /** Near detail within LOD_NEAR m, trees end at LOD_OUT; a change dissolves over FADE s (render/trees.js).
  *  Fade kinds (world2.y): 1 plain, 2 detail in, 3 detail out, 4 edge in, 5 edge out. */
@@ -110,17 +111,13 @@ fn main(input: VertexInputs) -> FragmentInputs {
 export const treeVertexWGSL = VERTEX;
 
 const LEAF_UV = /* wgsl */ `
-fn treeTone(h: f32) -> vec3f {
-  let k = fract(h * 7.31);
-  return mix(vec3f(0.78, 0.9, 0.95), vec3f(1.12, 1.06, 0.82), k) * mix(0.82, 1.12, fract(h * 3.17));
-}
-// Coverage kept through the mips (Golus, "Anti-aliased alpha test"): a scanned spray is mostly gaps,
-// and averaging its alpha down the mip chain thins a distant crown to bare twigs under a fixed
-// cut-out. The alpha is scaled up with the mip level the sample reads.
+// The sprays are dense (about half of a cell is leaf), so a mip's averaged alpha cuts out nearly the same share of
+// it as the full image does: tools/models/spray_atlas.py measures the scale that keeps it exact, 0.87–1.0. The old
+// sprays, nine tenths gaps, needed far more, and went to solid lumps in the distance.
 fn leafCoverage(a: f32, luv: vec2f) -> f32 {
   let t = luv * 4096.0;
-  let mip = max(0.5 * log2(max(dot(dpdx(t), dpdx(t)), dot(dpdy(t), dpdy(t)))), 0.0);
-  return a * (1.0 + mip * 0.3);
+  let mip = 0.5 * log2(max(dot(dpdx(t), dpdx(t)), dot(dpdy(t), dpdy(t))));
+  return a * mix(1.0, 0.95, clamp(mip, 0.0, 1.0));
 }
 fn leafUv(uv: vec2f, cellIdx: f32) -> vec2f {
   let c = floor(cellIdx + 0.5);
@@ -159,7 +156,7 @@ ${SPELL_LIGHT_WGSL}
 ${ATMO_MATERIAL_WGSL}
 ${SHADOW_RECEIVE_WGSL}
 ${BRDF_WGSL()}
-${leafPass ? LEAF_UV : MATERIALS_WGSL}
+${leafPass ? LEAF_WGSL + LEAF_UV : MATERIALS_WGSL + GROUND_LIGHT_WGSL}
 ${DISSOLVE}
 
 @fragment
@@ -186,25 +183,18 @@ ${leafPass ? `
   var Tu = dpx * duy.y - dpy * dux.y; var Tv = dpy * dux.x - dpx * duy.x;
   Tu = normalize(Tu - Ng * dot(Tu, Ng) + vec3f(1e-6)); Tv = normalize(Tv - Ng * dot(Tv, Ng) + vec3f(1e-6));
   if (dot(N, V) < -0.2) { N = normalize(N + V * 0.6); }
-  // Leaf normal: the drawn surface (blade dome, veins, midrib) on the card, blended with the
-  // crown's rounded normal (a crown still shades as a mass; each leaf breaks it up).
+  // The leaf's own normal: the drawn surface (blade, veins, midrib) on its card, turned to the eye.
   let ln = ls.xy * 2.0 - 1.0;
   var Nc = Ng; if (dot(Nc, V) < 0.0) { Nc = -Nc; }
   let Nleaf = normalize(Tu * ln.x + Tv * ln.y + Nc * sqrt(max(1.0 - dot(ln, ln), 0.05)));
-  N = normalize(mix(N, Nleaf, 0.55));
   let thick = ls.z;
-  // Per-cluster colour: a little hue and value variation, and the tree's own (vHue).
-  let h = fract(info.y * 0.0137 + fragmentInputs.vHue);
-  var albedo = lc.rgb * mix(vec3f(0.85, 0.95, 0.8), vec3f(1.1, 1.05, 0.9), h) * (0.85 + 0.35 * fragmentInputs.vHue);
-  // Tree-to-tree tone (shared with the far impostors, shaders/impostor.wgsl.js treeTone): a forest
-  // runs from deep blue-green to sunlit yellow-green, not one green.
-  albedo *= treeTone(fragmentInputs.vHue);
+  var albedo = lc.rgb * leafSprayTint(info.y) * leafTreeTint(fragmentInputs.vHue);
   albedo *= mix(1.0, 0.76, uniforms.wetParams.x); // rain
   // The erg's species keep their own colour (shared sprites, render/trees.js SPECIES_IDS 5…):
   // the acacia's dusty olive, the tamarisk's grey-green, the palm's sun-yellowed fronds.
   let sp = uniforms.treeMat.y;
   let lum = dot(albedo, vec3f(0.3, 0.55, 0.15));
-  if (abs(sp - 5.0) < 0.5) { albedo = mix(albedo, lum * vec3f(1.45, 1.32, 0.75), 0.6); }
+  if (abs(sp - 5.0) < 0.5) { albedo = mix(albedo, lum * vec3f(1.45, 1.32, 0.75), 0.6) * 1.5; }
   if (abs(sp - 7.0) < 0.5) { albedo = mix(albedo, lum * vec3f(1.3, 1.45, 1.2), 0.7); }   // pale enough not to go black in shade
   if (abs(sp - 8.0) < 0.5) { albedo = mix(albedo, lum * vec3f(1.2, 1.25, 0.6), 0.45); }
   // Dusty, sun-bleached foliage: lighter than the meadow's (and so never a black blot in shade).
@@ -213,34 +203,27 @@ ${leafPass ? `
   if (sp > 4.5) { albedo = mix(albedo, lum * vec3f(1.0, 0.92, 0.78) * 0.9, 0.8 * (1.0 - uniforms.treeMat.z)); }
   // The eruption's ash (treeMat.w; shaders/ash.wgsl.js): grey on the leaves, most on those facing up.
   albedo = mix(albedo, vec3f(0.13, 0.125, 0.12), ashCover(wp.xz, uniforms.treeMat.w) * 0.7 * (0.45 + 0.55 * max(N.y, 0.0)));
-  // Inner crown is darker (light has crossed the leaves above): height in tree and facing — but
-  // never black (light comes through and between the leaves).
-  // Crown depth (world/trees/generator.js crownDepth: packed round the atlas cell, 0 hull … 1 core):
-  // the core sees little sky and loses the light the outer leaves took (the crown reads as a mass
-  // with a sunlit shell and a dark heart, as the reference's trees do).
-  let crownD = smoothstep(0.3, 0.8, (info.z - floor(info.z + 0.5)) / 0.9 + 0.5);   // most leaves sit 0.4–0.7: spread them
-  let inner = mix(0.68, 1.0, clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * mix(0.82, 1.0, info.w) * mix(1.0, 0.24, pow(crownD, 1.6));
-  let coreLight = mix(1.0, 0.4, crownD * crownD);
-  // Leaves: the 4-tap lookup — the cut-out edges already break the penumbra up, TAA blends it.
-  let vis = shadowVisibilityFast(wp, camPos);
-  let nl = dot(N, L);
-  let diff = clamp((nl + 0.35) / 1.35, 0.0, 1.0);
+  // The sky this spray sees through the crown (world/trees/crown.js foliageLight; the desert's by crownDepth).
+  let open = leafSky(info.z);
   let canopy = canopyAt(wp.xz);
-  let sky = shIrradiance(N) * uniforms.envMisc.w * inner * mix(1.0, canopySky(canopy), 1.0 - info.w);
-  // Transmitted sky and fill: a shaded leaf is still lit through from the leaves around it.
-  let through = (shIrradiance(-N) * uniforms.envMisc.w * 0.35 + canopyFill(canopy, N) * 0.5) * (1.0 - thick);
-  col = albedo * (key * diff * vis * coreLight * mix(1.0, inner, 0.5) / PI + sky + canopyFill(canopy, N) * inner * 0.6 + through * mix(1.0, 0.35, crownD));
+  let sky = open * mix(1.0, canopySky(canopy), 1.0 - info.w);
+  // Leaves: the 4-tap lookup — the cut-out edges already break the penumbra up, TAA blends it. The map has
+  // no room for every leaf: deep in the crown the rest of the shade comes from the sky the spray cannot see.
+  let vis = shadowVisibilityFast(wp, camPos) * mix(0.30, 1.0, smoothstep(0.02, 0.38, open));
+  let thru = leafThrough(albedo, thick);
+  // Each leaf by its own face up close; by the mass as the leaves shrink under a pixel.
+  let dist = length(camPos - wp);
+  let own = mix(0.92, 0.55, smoothstep(15.0, 110.0, dist));
+  col = key * (vis * leafSun(albedo, thru, Nleaf, N, V, L, own) + leafDeep(albedo, L, open) * mix(1.0, 0.35, canopy)) + leafAmbient(albedo, thru, normalize(mix(N, Nleaf, 0.35)), sky) * uniforms.envMisc.w;
+  col += (canopyFill(canopy, N) + groundLight(N, key, L, canopy)) * albedo * (0.25 + 0.5 * open);
   // The erg's trees stand on bright sand: light thrown up off it (the sky's, and the sun's where the
   // ground round the tree is lit) fills the crown's underside, so they never go black in a canyon's shade.
   if (sp > 4.5) { col += albedo * (shIrradiance(vec3f(0.0, 1.0, 0.0)) * uniforms.envMisc.w + key * max(L.y, 0.0) * vis / PI) * 1.4 * (0.7 - 0.3 * N.y); }
-  // Light through the leaves toward the sun: the blade glows, the veins and twigs stay dark.
-  let back = pow(clamp(dot(-V, L), 0.0, 1.0), 2.5) * (1.0 - thick) * (0.6 + 0.4 * clamp(-nl, 0.0, 1.0)) * coreLight;
-  col += key * albedo * vec3f(0.95, 1.2, 0.5) * back * vis * 0.7;
-  // The waxy cuticle (shared BRDF, realism plan R1): the sun's highlight on each leaf's own surface,
-  // and the sky's sheen, held down inside the crown (inner) where the sky is hidden.
-  let lRough = mix(0.5, 0.3, uniforms.wetParams.x);
-  col += key * vis * coreLight * brdfSunSpec(Nleaf, V, L, lRough, vec3f(0.04)) * aggregateMask(V, L, normalize(fragmentInputs.vNormal));
-  col += skySpec(Nleaf, V, lRough, vec3f(0.04), inner * inner) * uniforms.envMisc.w * mix(1.0, canopySky(canopy), 1.0 - info.w) * aggregateOcc(Nleaf, V, normalize(fragmentInputs.vNormal));
+  // The waxy cuticle (shared BRDF, realism plan R1): the sun's highlight on each leaf's own surface, and the
+  // sky's sheen, which only leaves open to the sky show.
+  let lRough = mix(0.6, 0.34, uniforms.wetParams.x);
+  col += key * vis * brdfSunSpec(Nleaf, V, L, lRough, vec3f(0.04)) * mix(0.35, 1.0, aggregateMask(V, L, N)) * (0.35 + 0.65 * open) * 0.75;
+  col += skySpec(Nleaf, V, lRough, vec3f(0.04), sky) * uniforms.envMisc.w * sky * mix(0.3, 1.0, aggregateOcc(Nleaf, V, N)) * 0.8;
   col += spellLit(wp, N, albedo, 0.4, ex);` : `
   let bk = matUv(i32(uniforms.treeMat.x + 0.5), fragmentInputs.vUv * vec2f(1.2, 0.6), N, wp);
   // Bark: the scan, darkened toward the root, mossy on the shaded, lower side.
@@ -256,7 +239,7 @@ ${leafPass ? `
   let nl = clamp(dot(N, L), 0.0, 1.0);
   let canopy = canopyAt(wp.xz);
   let sky = shIrradiance(N) * uniforms.envMisc.w * mix(1.0, bk.ao, 0.8) * mix(1.0, canopySky(canopy), 1.0 - info.w);
-  col = albedo * (key * nl * vis / PI + sky + canopyFill(canopy, N) * mix(1.0, bk.ao, 0.8));
+  col = albedo * (key * nl * vis / PI + sky + (canopyFill(canopy, N) + groundLight(N, key, L, canopy)) * mix(1.0, bk.ao, 0.8));
   let bRough = mix(clamp(bk.rough, 0.55, 1.0), 0.35, uniforms.wetParams.x);
   col += key * vis * brdfSunSpec(N, V, L, bRough, vec3f(0.04)) + skySpec(N, V, bRough, vec3f(0.04), bk.ao) * uniforms.envMisc.w * mix(1.0, canopySky(canopy), 1.0 - info.w);
   col += spellLit(wp, N, albedo, 0.0, ex);`}
@@ -291,8 +274,7 @@ ${SHADOW_FADE}
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
   if (shadowFadeOut(fragmentInputs.position.xy, fragmentInputs.vFade)) { discard; }
-  // (read at mip 1: its coverage kept, leafCoverage's scale for one level)
-  let a = textureSampleLevel(leafAtlas, leafAtlasSampler, leafUv(fragmentInputs.vUv, fragmentInputs.vInfo.z), 1.0).a * 1.3;
+  let a = textureSampleLevel(leafAtlas, leafAtlasSampler, leafUv(fragmentInputs.vUv, fragmentInputs.vInfo.z), 1.0).a;
   if (a < 0.5) { discard; }
   let d = dot(fragmentInputs.vWorldPos - uniforms.shadowOrigin.xyz, -uniforms.shadowLight.xyz);
   fragmentOutputs.color = vec4f(d, 0.0, 0.0, 1.0);
@@ -363,7 +345,7 @@ ${COMMON_WGSL}
 ${ATMO_MATERIAL_WGSL}
 ${SHADOW_RECEIVE_WGSL}
 ${BRDF_WGSL()}
-${leaf ? LEAF_UV : ''}
+${leaf ? LEAF_WGSL + LEAF_UV : GROUND_LIGHT_WGSL}
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
   let wp = fragmentInputs.vWorldPos;
@@ -379,18 +361,17 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let vis = shadowVisibilityFast(wp, camPos);
   let sp = uniforms.treeMat.y;
   ${leaf ? `
-  var albedo = lc.rgb * (0.85 + 0.35 * fragmentInputs.vHue);
+  var albedo = lc.rgb * leafSprayTint(fragmentInputs.vInfo.y) * leafTreeTint(fragmentInputs.vHue);
   let lum = dot(albedo, vec3f(0.3, 0.55, 0.15));
   if (sp > 4.5) { albedo = mix(albedo * 1.5, lum * vec3f(1.0, 0.92, 0.78) * 1.35, 0.8 * (1.0 - uniforms.treeMat.z)); }
-  let inner = mix(0.68, 1.0, clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * mix(0.82, 1.0, fragmentInputs.vInfo.w) * mix(1.0, 0.24, pow(smoothstep(0.3, 0.8, (fragmentInputs.vInfo.z - floor(fragmentInputs.vInfo.z + 0.5)) / 0.9 + 0.5), 1.6));
-  let diff = clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0);
-  let back = pow(clamp(dot(-V, L), 0.0, 1.0), 2.5) * 0.5;
-  var col = albedo * (key * (diff * inner / PI + back * vec3f(0.95, 1.2, 0.5) * 0.7) * vis + shIrradiance(N) * uniforms.envMisc.w * inner * 1.2);` : `
+  let open = leafSky(fragmentInputs.vInfo.z);
+  let thru = leafThrough(albedo, 0.3);
+  var col = key * (vis * mix(0.30, 1.0, smoothstep(0.02, 0.38, open)) * leafSun(albedo, thru, N, N, V, L, 0.0) + leafDeep(albedo, L, open)) + leafAmbient(albedo, thru, N, open) * uniforms.envMisc.w + groundLight(N, key, L, 0.0) * albedo * (0.25 + 0.5 * open);` : `
   var albedo = select(vec3f(0.17, 0.13, 0.1), vec3f(0.3, 0.29, 0.27), abs(sp - 2.0) < 0.5);
   if (abs(sp - 6.0) < 0.5) { albedo = vec3f(0.46, 0.43, 0.39); }
   if (abs(sp - 8.0) < 0.5) { albedo = vec3f(0.24, 0.19, 0.14); }
   albedo *= mix(1.0, 0.62, uniforms.wetParams.x);
-  var col = albedo * (key * clamp(dot(N, L), 0.0, 1.0) * vis / PI + shIrradiance(N) * uniforms.envMisc.w);`}
+  var col = albedo * (key * clamp(dot(N, L), 0.0, 1.0) * vis / PI + shIrradiance(N) * uniforms.envMisc.w + groundLight(N, key, L, 0.0));`}
   var suv = fragmentInputs.position.xy * uniforms.screenInfo.zw;
   suv.y = mix(suv.y, 1.0 - suv.y, uniforms.reflPlane.y);
   col = atmoApply(col, suv, length(camPos - wp) * 0.001);

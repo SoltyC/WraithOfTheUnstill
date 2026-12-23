@@ -11,6 +11,7 @@ import { ATMO_MATERIAL_WGSL } from './atmoMaterial.wgsl.js';
 import { SHADOW_RECEIVE_WGSL } from './shadows.wgsl.js';
 import { BRDF_WGSL } from './brdf.wgsl.js';
 import { ASH_WGSL } from './ash.wgsl.js';
+import { LEAF_WGSL, LEAF_TINT_WGSL } from './leaf.wgsl.js';
 
 /** Shared by the bake and the draw: the hemi-octahedral map and each baked view's frame. */
 export const IMP_COMMON_WGSL = /* wgsl */ `
@@ -116,6 +117,7 @@ ${ASH_WGSL}
 ${ATMO_MATERIAL_WGSL}
 ${SHADOW_RECEIVE_WGSL}
 ${BRDF_WGSL()}
+${LEAF_WGSL}
 
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 
@@ -143,10 +145,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   // Tree space → world (the near trees' yaw).
   let cy = cos(fragmentInputs.vInfo.z); let sy = sin(fragmentInputs.vInfo.z);
   let N = normalize(vec3f(Nt.x * cy - Nt.z * sy, Nt.y, Nt.x * sy + Nt.z * cy));
-  // The tree's own tint (vHue of the near trees), around the baked mid value.
-  let hue = fragmentInputs.vInfo.y;
-  albedo *= (0.85 + 0.35 * hue) / 1.025 * mix(vec3f(0.97, 1.0, 0.95), vec3f(1.03, 1.0, 0.97), hue);
-  { let k = fract(hue * 7.31); albedo *= mix(vec3f(0.78, 0.9, 0.95), vec3f(1.12, 1.06, 0.82), k) * mix(0.82, 1.12, fract(hue * 3.17)); }   // treeTone (shaders/trees.wgsl.js)
+  albedo *= leafTreeTint(fragmentInputs.vInfo.y);   // the tree's own tint, as up close
   albedo *= mix(1.0, 0.76, uniforms.wetParams.x);
   // The eruption's ash on the crowns (as the near trees: shaders/trees.wgsl.js).
   let ashI = ashCover(fragmentInputs.vWorldPos.xz, uniforms.impAsh.x);
@@ -158,14 +157,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let key = atmoKeyColor();
   // Shadows from the other trees (and the land): looked up a crown's radius toward the light, past this tree's own caster.
   let vis = shadowVisibilityFast(wp + L * fragmentInputs.vR * 1.1, camPos);
-  let nl = dot(N, L);
-  let diff = clamp((nl + 0.35) / 1.35, 0.0, 1.0);
-  let sky = shIrradiance(N) * uniforms.envMisc.w * ao;
-  let through = shIrradiance(-N) * uniforms.envMisc.w * 0.18 * ao;
-  var col = albedo * (key * diff * vis * mix(0.45, 1.0, ao) / PI + sky + through);
-  // Light through the crown toward the sun.
-  let back = pow(clamp(dot(-V, L), 0.0, 1.0), 2.5) * (0.6 + 0.4 * clamp(-nl, 0.0, 1.0));
-  col += key * albedo * vec3f(0.95, 1.2, 0.5) * back * vis * 0.45 * ao;
+  // The near leaves' lighting (shaders/leaf.wgsl.js) with the crown averaged: ao is the baked sky visibility's
+  // square root, the leaves' own faces are lost to the distance.
+  let sky = ao * ao;
+  let thru = leafThrough(albedo, 0.3);
+  var col = key * (vis * mix(0.30, 1.0, smoothstep(0.02, 0.38, sky)) * leafSun(albedo, thru, N, N, V, L, 0.0) + leafDeep(albedo, L, sky))
+          + leafAmbient(albedo, thru, N, sky) * uniforms.envMisc.w + groundLight(N, key, L, 0.4) * albedo * (0.25 + 0.5 * sky);
   // The leaves' sheen, averaged over a crown (rougher than one leaf; shared BRDF, realism plan R1).
   col += key * vis * brdfSunSpec(N, V, L, 0.62, vec3f(0.04)) * ao * aggregateMask(V, L, N) + skySpec(N, V, 0.62, vec3f(0.04), ao * ao) * uniforms.envMisc.w * smoothstep(0.1, 0.6, dot(N, V));
   col = atmoApply(col, fragmentInputs.position.xy * uniforms.screenInfo.zw, length(camPos - wp) * 0.001);
@@ -183,6 +180,7 @@ struct U { view: vec4f, centre: vec4f, frame: vec4f, pad: vec4f };   // centre: 
 @group(0) @binding(3) var barkTex: texture_2d_array<f32>;
 @group(0) @binding(4) var samp: sampler;
 ${IMP_COMMON_WGSL}
+${LEAF_TINT_WGSL}
 const NF: f32 = ${N}.0;
 struct VO { @builtin(position) pos: vec4f, @location(0) n: vec3f, @location(1) uv: vec2f, @location(2) info: vec4f, @location(3) lp: vec3f };
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) info: vec4f) -> VO {
@@ -206,25 +204,20 @@ struct FO { @location(0) alb: vec4f, @location(1) nrm: vec4f };
   // Every sample and derivative first (uniform control flow), then the kind.
   let luv = leafUv(i.uv, i.info.z);
   let lc0 = textureSample(leafTex, samp, luv);
-  // Coverage kept through the mips (shaders/trees.wgsl.js leafCoverage): the bake reads the scanned
-  // sprays several mips down, where their averaged alpha would thin the crown to twigs.
-  let tq = luv * 4096.0;
-  let mipq = max(0.5 * log2(max(dot(dpdx(tq), dpdx(tq)), dot(dpdy(tq), dpdy(tq)))), 0.0);
-  let lc = vec4f(lc0.rgb, lc0.a * (1.0 + mipq * 0.3));
+  // (the bake reads the sprays several mips down: leafCoverage's scale there, shaders/trees.wgsl.js)
+  let lc = vec4f(lc0.rgb, lc0.a * 0.95);
   let ls = textureSample(leafSurf, samp, luv);
   let bk = textureSample(barkTex, samp, i.uv, i32(u.frame.z)).rgb;
   var Nc = normalize(cross(dpdy(i.lp), dpdx(i.lp)));
   if (dot(Nc, d) < 0.0) { Nc = -Nc; }
   if (i.info.x > 0.5) {
     if (lc.a < 0.5) { discard; }
-    // The near leaves' colour (shaders/trees.wgsl.js): per-cluster variation at the mid hue.
-    let h = fract(i.info.y * 0.0137 + 0.5);
-    let albedo = lc.rgb * mix(vec3f(0.85, 0.95, 0.8), vec3f(1.1, 1.05, 0.9), h) * 1.025;
-    let cd = smoothstep(0.3, 0.8, (i.info.z - floor(i.info.z + 0.5)) / 0.9 + 0.5);
-    let ao = mix(0.68, 1.0, clamp(i.n.y * 0.5 + 0.5, 0.0, 1.0)) * mix(1.0, 0.24, pow(cd, 1.6)) * mix(0.82, 1.0, i.info.w);
+    // The near leaves' colour and sky visibility (shaders/leaf.wgsl.js); the tree's own tint comes at run time.
+    let albedo = lc.rgb * leafSprayTint(i.info.y);
+    let ao = sqrt(leafSky(i.info.z));
     // The crown's rounded normal broken up by the card's own facing and its drawn surface.
     let ln = ls.xy * 2.0 - 1.0;
-    let N = normalize(mix(normalize(i.n), normalize(Nc + vec3f(ln.x, ln.y, 0.0) * 0.4), 0.45));
+    let N = normalize(mix(normalize(i.n), normalize(Nc + vec3f(ln.x, ln.y, 0.0) * 0.4), 0.25));
     o.alb = vec4f(albedo, 1.0);
     o.nrm = vec4f(N * 0.5 + 0.5, ao);
   } else {

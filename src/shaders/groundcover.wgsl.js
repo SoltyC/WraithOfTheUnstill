@@ -292,7 +292,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   var col = albedo * (key * diff * vis / PI + sky + canopyFill(canopy, N) * ao);
   // Light through thin leaves and petals toward the sun.
   let back = pow(clamp(dot(-V, L), 0.0, 1.0), 3.0) * tn.z;
-  col += key * albedo * vec3f(1.0, 1.15, 0.7) * back * vis * 0.4;
+  col += key * albedo * vec3f(1.0, 1.15, 0.7) * back * vis * 0.8 / PI;
   let ex = uniforms.fogParams.z * atmoExposure();
   col += spellLit(wp, N, albedo, 0.3, ex);
   col = atmoApply(col, fragmentInputs.position.xy * uniforms.screenInfo.zw, length(camPos - wp) * 0.001);

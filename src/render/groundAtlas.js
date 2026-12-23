@@ -18,7 +18,13 @@ export const GC = {
 };
 
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
-const hsl = (h, s, l, a = 1) => `hsla(${h.toFixed(1)},${(s * 100).toFixed(1)}%,${(l * 100).toFixed(1)}%,${a})`;
+/** A drawn colour, held to what plants are (docs/vegetation-realism.md): living green is olive, red near two thirds of
+ *  the green and never a pure hue; dead leaves are brown before they are orange. Petals (other hues, or pale) stay. */
+const hsl = (h, s, l, a = 1) => {
+  if (h > 60 && h < 135 && l < 0.5) { h = 80 + (h - 90) * 0.35; s *= 0.68; }
+  else if (h > 10 && h < 50 && l < 0.42 && s > 0.25 && s < 0.75) { h = 26 + (h - 26) * 0.6; s *= 0.62; l *= 0.88; }
+  return `hsla(${h.toFixed(1)},${(s * 100).toFixed(1)}%,${(l * 100).toFixed(1)}%,${a})`;
+};
 
 /** A broad leaf at (x, y) pointing along a: lobed (oak), toothed oval (birch) or plain lanceolate. */
 function leafShape(ctx, R, x, y, a, L, W, kind, h, s, l, curl = 0) {

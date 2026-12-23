@@ -1,3 +1,4 @@
+# Superseded by spray_atlas.py (docs/vegetation-realism.md); kept because its oak leaves are that atlas's source.
 # The broadleaf rows of the leaf atlas from scanned leaves (docs/realism-plan.md A2): run headless in
 # Blender 5.2.
 #

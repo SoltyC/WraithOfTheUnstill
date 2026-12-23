@@ -215,11 +215,11 @@ fn main(input: VertexInputs) -> FragmentInputs {
   let flat = clamp(st.x * 1.4 + dep * 6.0, 0.0, 1.0);
   // Blade dimensions: tall, thin near; wider and denser-looking clumps further out.
   let ring = uniforms.grassParams.w;
-  var hgt = (1.0 - 0.35 * straw * (1.0 - reed)) * (1.0 - 0.4 * sowG) * (0.18 + 0.32 * h4 + 0.35 * h4 * h4 * h4 * h4 + reed * (0.9 + 0.8 * h4) * (0.55 + 0.45 * uniforms.grassErg.x)) * (0.55 + 0.7 * patchN) * (1.0 - 0.8 * flat) * (1.0 - 0.35 * canopy) * (1.0 - 0.45 * bsn.y) * (1.0 - 0.55 * vil.z) * (1.0 - 0.6 * clr);
+  var hgt = (1.0 - 0.35 * straw * (1.0 - reed)) * (1.0 - 0.4 * sowG) * (0.18 + 0.32 * h4 + 0.35 * h4 * h4 * h4 * h4 + reed * (0.9 + 0.8 * h4) * (0.55 + 0.45 * uniforms.grassErg.x)) * (0.55 + 0.7 * patchN) * (1.0 - 0.8 * flat) * (1.0 - 0.5 * canopy) * (1.0 - 0.45 * bsn.y) * (1.0 - 0.55 * vil.z) * (1.0 - 0.6 * clr);
   hgt *= 1.0 - 0.45 * ashCover(root, uniforms.grassErg.y);   // (bowed under the eruption's ash)
   // Blades right at the lens thin away (a blade a hand from the camera fills the screen).
   let nearCam = smoothstep(0.7, 1.9, length(vec3f(root.x, gGround(root.x, root.y), root.y) - cam));
-  let wid = (0.012 + 0.012 * h2) * (1.0 + ring * 1.4) * (1.0 - edge) * nearCam;
+  let wid = (0.009 + 0.011 * h2) * (1.0 + ring * 1.6) * (1.0 - 0.45 * canopy) * (1.0 - edge) * nearCam;   // (finer in the shade of a wood)
   if (keep < 0.5 || wid <= 1e-4) {
     vertexOutputs.position = vec4f(0.0, 0.0, -2.0, 1.0);
     vertexOutputs.vT = 0.0; vertexOutputs.vSide = 0.0; vertexOutputs.vWorldPos = vec3f(0.0); vertexOutputs.vNormal = vec3f(0.0, 1.0, 0.0); vertexOutputs.vSeed = 0.0; vertexOutputs.vDry = 0.0; vertexOutputs.vFar = 0.0; vertexOutputs.vFrost = 0.0; vertexOutputs.vStraw = 0.0; vertexOutputs.vAsh = 0.0;
@@ -321,8 +321,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let sd = fragmentInputs.vSeed;
   // Colour: dark at the root, green through the body, paler and warmer at the tip; patches of
   // dry, straw-coloured grass; per-blade variation.
-  // Spring green (the meadow reference), in the turf's own swathes (MEADOW_TINT_WGSL, shared).
-  let green = mix(vec3f(0.085, 0.18, 0.028), vec3f(0.14, 0.25, 0.042), sd) * meadowTint(wp.xz);
+  // A living blade's green (olive, not neon: red about two thirds of green, as the reference's field), in the turf's own swathes (MEADOW_TINT_WGSL, shared).
+  let green = mix(vec3f(0.070, 0.112, 0.026), vec3f(0.112, 0.160, 0.038), sd) * meadowTint(wp.xz);
   let dry = mix(vec3f(0.2, 0.19, 0.09), vec3f(0.25, 0.23, 0.12), sd);
   var albedo = mix(green, dry, fragmentInputs.vDry * (0.25 + 0.45 * t));
   // Ash on the blade: grey, most on the upper side and the tip where it settled.
@@ -370,7 +370,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   // back — a narrow bright lobe and a wide soft one; the tips and seed heads light up gold, the
   // reference's glowing field)
   let fwd = clamp(dot(-V, L), 0.0, 1.0);
-  let back = (pow(fwd, 6.0) * 0.72 + pow(fwd, 1.5) * 0.15) * (0.3 + 0.7 * t) * (1.0 + 1.2 * seedP);
+  // (/PI as every diffuse term: without it a field against the sun glowed three times too bright)
+  let back = (pow(fwd, 6.0) * 1.1 + pow(fwd, 1.5) * 0.3) / PI * (0.3 + 0.7 * t) * (1.0 + 1.2 * seedP);
   col += key * albedo * mix(vec3f(0.95, 1.3, 0.8), vec3f(1.2, 1.25, 0.66), t * t) * back * vis;
   // The shared BRDF (realism plan R1): a blade's waxy cuticle (rough ~0.5) catches the sun and the
   // sky at grazing angles (the silvery sheen across a field); glossier wet, rougher rimed. The root's

@@ -43,16 +43,21 @@ local cache (outside the repository) and packs them into `data/textures/<id>.{al
 | cliff-strata | [cliff_side](https://polyhaven.com/a/cliff_side) | CC0 | the Red Galleries' walls — layered red-brown sandstone cliff (D7b wall kit) |
 | sandstone-smooth | [sandstone_cracks](https://polyhaven.com/a/sandstone_cracks) | CC0 | the slot canyons' polished sandstone walls (D7b) |
 
-### Scanned leaves (ambientCG, CC0 1.0)
+### Scanned leaves (CC0 1.0)
 
-The broadleaf rows of the leaf atlas (`data/textures/leaf-broadleaf*.webp`) are sprays modelled and
-rendered in Blender by `tools/models/leaf_atlas.py` from photographed leaves. The source scans are
-not vendored; the script reads them from a download folder.
+The trees' leaf atlas (`data/textures/leaf-sprays*.webp`) is laid out by `tools/models/spray_atlas.py` from
+photographed leaves (docs/vegetation-realism.md). The source scans are not vendored; the script reads them from a
+download folder. The oak leaves are cut from the earlier atlas, kept as `tools/models/leaf-src/oak-birch-2026-11.webp`.
 
-| Set | Source asset | Licence | Use |
+| Row | Source asset | Licence | Use |
 |---|---|---|---|
-| oak | [LeafSet016](https://ambientcg.com/view?id=LeafSet016) | CC0 | oak and shrub sprays (lobed leaves) |
-| birch | [LeafSet014](https://ambientcg.com/view?id=LeafSet014) | CC0 | birch and acacia sprays (toothed ovate leaves) |
+| pine | [pine_tree_01](https://polyhaven.com/a/pine_tree_01) (Poly Haven) | CC0 | pine shoots; also the erg's acacia, tamarisk and palm |
+| oak | [LeafSet016](https://ambientcg.com/view?id=LeafSet016) (ambientCG) | CC0 | oak sprays |
+| birch | [shrub_01](https://polyhaven.com/a/shrub_01) (Poly Haven) | CC0 | birch sprays (toothed, pointed leaves) |
+| hazel | [shrub_03](https://polyhaven.com/a/shrub_03) (Poly Haven) | CC0 | the understory shrub (round, heart-based leaves) |
+
+Not used: Geo-Scatter's free Plant Library. Its terms allow commercial work but not redistributing the plants
+(geoscatter.com, FAQ, read 2026-12-23), and a browser game serves its files to everyone who opens it.
 
 ### Sculpted meshes (made here)
 

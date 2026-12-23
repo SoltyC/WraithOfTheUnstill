@@ -1,3 +1,4 @@
+# Superseded by spray_atlas.py (docs/vegetation-realism.md); kept because it documents the earlier needle row.
 # The pine row of the leaf atlas (docs/realism-plan.md A2): run headless in Blender 5.2.
 #
 #   blender -b --factory-startup --python tools/models/needle_atlas.py -- <out_dir> [cell_px]

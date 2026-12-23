@@ -12,6 +12,8 @@
 //   birch  slender, slightly leaning, light airy crown, small leaves
 // and the erg's (Phase 9 D8): acacia (umbrella thorn), deadwood (bleached), tamarisk (scrub), palm.
 
+import { FORMS, growSkeleton, woodChains, foliage, foliageLight } from './crown.js';
+
 const TAU = Math.PI * 2;
 
 export const SPECIES = {
@@ -28,14 +30,14 @@ export const SPECIES = {
   // small-leaved clusters — it grows in groves' gaps and along their edges.
   shrub: { height: [2.0, 3.6], trunkR: [0.035, 0.06], trunkLean: 0.2, crownStart: [0.2, 0.3], levels: 2, stems: [7, 12],
     whorl: false, branches: [0, 0], branchAngle: [0.35, 0.95], branchLen: [0.75, 1.0], droop: 0.5, up: 0.15,
-    child: { count: [4, 7], angle: [0.5, 1.0], len: [0.45, 0.7] }, leafSize: [0.9, 1.3], leafDensity: 3.8, cell: 1, bark: 'bark-smooth' },
+    child: { count: [4, 7], angle: [0.5, 1.0], len: [0.45, 0.7] }, leafSize: [0.9, 1.3], leafDensity: 3.8, cell: 3, bark: 'bark-smooth' },
   // A fallen trunk or a stump (growLog): bark only, mossed.
   log: { height: [0, 0], trunkR: [0.2, 0.42], log: true, cell: 1, bark: 'bark-oak' },
   // The erg and its margin (Phase 9 D8). Umbrella thorn: a short trunk forking into branches that
   // climb and spread, small leaves only on the flat top.
   acacia: { height: [5, 9], trunkR: [0.16, 0.28], trunkLean: 0.18, crownStart: [0.3, 0.45], levels: 3,
     whorl: false, branches: [5, 8], branchAngle: [0.75, 1.15], branchLen: [0.5, 0.72], droop: 0.0, up: 0.55,
-    child: { count: [3, 5], angle: [0.7, 1.2], len: [0.45, 0.62] }, leafSize: [0.9, 1.4], leafDensity: 2.2, flatTop: 0.72, cell: 2, bark: 'bark-oak' },
+    child: { count: [3, 5], angle: [0.7, 1.2], len: [0.45, 0.62] }, leafSize: [0.9, 1.4], leafDensity: 2.2, flatTop: 0.72, cell: 0, bark: 'bark-oak' },
   // A dead tree, bleached: the acacia's bones without leaves.
   deadwood: { height: [5, 10], trunkR: [0.18, 0.32], trunkLean: 0.25, crownStart: [0.3, 0.5], levels: 3,
     whorl: false, branches: [4, 7], branchAngle: [0.6, 1.1], branchLen: [0.35, 0.55], droop: 0.05, up: 0.4,
@@ -55,6 +57,11 @@ const rr = (R, [a, b]) => lerp(a, b, R());
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+
+/** Grown wood and sprays, kept for the variant's other detail and its impostor bake (grown()) until releaseGrown(). */
+const shared = new Map();
+/** The trees are made: let the growth go. */
+export function releaseGrown() { shared.clear(); }
 
 /**
  * Grow one tree. lod 0 = full (fine tubes, every leaf cluster), 1 = far (coarser tubes, fewer and
@@ -173,6 +180,8 @@ export function growTree(speciesId, seed, lod = 0) {
       branch(nodes[ni].p, cd, L * rr(R, c.len), nodes[ni].r * 0.6, level + 1);
     }
   }
+  const form = FORMS[speciesId];
+  if (form) return grown(form);
   if (sp.palm) {
     // Date palm: the trunk curves up out of a lean, ringed with old frond bases (a scaly radius);
     // the crown's fronds arch out from the top and droop, leaflets down both sides of each rachis.
@@ -245,8 +254,52 @@ export function growTree(speciesId, seed, lod = 0) {
   // The leader: a pine's top keeps going as a spire of needle clusters.
   if (sp.whorl) for (let k = 0; k < 4; k++) cluster(add(tNodes[tSegs].p, [0, -k * 0.6, 0]), [0, 1, 0], rr(R, sp.leafSize) * 0.8, k * 31);
   return finish();
-  function finish() {
-    crownDepth(out);
+  /** The meadow's species: wood grown to its light (crown.js), then folded leaf sprays lit through the crown. */
+  function grown(f) {
+    const lean = [(R() - 0.5) * sp.trunkLean * 2, 1, (R() - 0.5) * sp.trunkLean * 2];
+    // Both details of a variant are the same tree: the second asked for takes the first's wood and light.
+    const key = speciesId + ':' + seed, had = shared.get(key);
+    const { sk, all } = had || (() => { const k = growSkeleton(f, H, r0, lean, R); return { sk: k, all: foliageLight(foliage(k, f, R), { leafy: f.leafy }) }; })();
+    if (!had) { if (shared.size > 40) shared.clear(); shared.set(key, { sk, all }); }
+    for (const c of woodChains(sk)) {
+      const rMax = c[0].r;
+      if (rMax < (lod ? 0.032 : 0.0095)) continue;                       // finer wood is in the sprays' own twigs
+      const min = lod ? 0.02 : 0.007;
+      let nodes = c.filter((n, i) => i < 2 || n.r > min);
+      // Far: every other node; near: thin wood is straight enough at half the nodes.
+      if ((lod || rMax < 0.045) && nodes.length > 3) nodes = nodes.filter((n, i) => i % 2 === 0 || i === nodes.length - 1);
+      if (nodes.length > 1) tube(nodes, rMax > 0.2 ? (lod ? 7 : 12) : rMax > 0.07 ? (lod ? 4 : 6) : rMax > 0.025 ? (lod ? 3 : 4) : 3, 1 / 1.6);
+    }
+    // Far detail: one spray in five, larger, the same crown.
+    const step = lod ? 5 : 1, grow = lod ? 2.05 : 1;
+    for (let i = 0; i < all.length; i += step) spray(all[i], all[i].size * grow);
+    return finish(true);
+  }
+  /** One spray: a card folded along its midrib and bent over toward its tip (flat for the far detail). */
+  function spray(s, size) {
+    const side = norm(cross(s.axis, s.nrm)), nr = s.nrm, base = out.pos.length / 3;
+    // Its light: the mass it stands in, rounded a little toward the whole crown's shape.
+    const c = [0, H * 0.55, 0];
+    // The base of a spray sits in the crown, its tip reaches out of it: darker at the one, more open at the other.
+    const occ = (v) => (0.5 - Math.min(1, Math.sqrt(s.sky) * (0.68 + 0.42 * v))) * 0.9;                           // packed round the atlas cell: −0.45 open sky … +0.45 the dark heart
+    const put = (u, v, lift, drop) => {
+      const q = [0, 1, 2].map((a) => s.p[a] + side[a] * (u - 0.5) * size + s.axis[a] * (v - 0.06) * size + nr[a] * lift * size - (a === 1 ? drop * size : 0));
+      const cn = norm(add(q, c, -1)), n = norm(add(add(s.mass, cn, 0.45), nr, 0.25 * (nr[0] * s.mass[0] + nr[1] * s.mass[1] + nr[2] * s.mass[2] > 0 ? 1 : -1)));
+      out.pos.push(q[0], q[1], q[2]); out.nrm.push(n[0], n[1], n[2]); out.uv.push(u, v);
+      out.info.push(KIND.LEAF, s.seed, leafCell * 4 + s.v + occ(v), Math.max(0, Math.min(1, q[1] / H)));
+    };
+    if (lod) {
+      put(0, 0, 0, 0); put(1, 0, 0, 0); put(1, 1, 0, 0.08); put(0, 1, 0, 0.08);
+      out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      return;
+    }
+    const fold = 0.13 + 0.10 * ((s.seed % 13) / 13), bend = 0.06 + 0.14 * ((s.seed % 7) / 7);
+    put(0, 0, fold, 0); put(0.5, 0, 0, 0); put(1, 0, fold, 0);
+    put(0, 1, fold - bend, 0.04); put(0.5, 1, -bend, 0.04); put(1, 1, fold - bend, 0.04);
+    out.idx.push(base, base + 1, base + 4, base, base + 4, base + 3, base + 1, base + 2, base + 5, base + 1, base + 5, base + 4);
+  }
+  function finish(lit = false) {
+    if (!lit) crownDepth(out);
     return {
       positions: new Float32Array(out.pos), normals: new Float32Array(out.nrm), uvs: new Float32Array(out.uv),
       info: new Float32Array(out.info), indices: new Uint32Array(out.idx), height: H, trunkR: r0,

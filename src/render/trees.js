@@ -4,7 +4,7 @@
 // trees between, none outside the meadow or on steep ground, pines higher up, oaks and birches
 // lower. Per-instance scale, yaw, lean and colour, so no two trees read alike. The placement is
 // rebuilt when the camera has moved a few tens of metres, into fixed buffers (no garbage per
-// frame). Leaves sample the leaf atlas (render/leafAtlas.js), drawn and mipmapped at load.
+// frame). Leaves sample the leaf atlas (render/leafAtlas.js), mipmapped at load.
 
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore.js';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
@@ -21,8 +21,8 @@ import { SHADOW_TEXTURES } from '../shaders/shadows.wgsl.js';
 import { SHADOW_SPLITS } from './shadows.js';
 import { CANOPY_N } from './atmosphere.js';
 import { LOD_NEAR, LOD_OUT, FADE, treeVertexWGSL, treeLeafFragmentWGSL, treeBarkFragmentWGSL, treeShadowFragmentWGSL, treeBarkShadowFragmentWGSL, treeLeafDepthFragmentWGSL, treeReflectFragmentWGSL } from '../shaders/trees.wgsl.js';
-import { growTree, growLog, SPECIES } from '../world/trees/generator.js';
-import { drawLeafAtlases } from './leafAtlas.js';
+import { growTree, releaseGrown, growLog, SPECIES } from '../world/trees/generator.js';
+import { leafAtlasImages } from './leafAtlas.js';
 import { canvasAtlasTexture } from './atlasTexture.js';
 import { MAT, MAT_SAMPLERS, bindMaterialLibrary } from '../materials/library.js';
 import { hashU32, valueNoise } from '../terrain/noise.js';
@@ -46,7 +46,7 @@ const h01 = (x, z, s) => hashU32((Math.imul(x, 0x27d4eb2d) ^ hashU32(Math.imul(z
 
 /** Upload the leaf atlases (colour, and the surface: normals + thickness) as mipmapped GPU textures. */
 function leafAtlasTextures(engine, scene) {
-  const a = drawLeafAtlases();
+  const a = leafAtlasImages();
   return { color: canvasAtlasTexture(engine, scene, a.color, 'leaf-atlas'), surface: canvasAtlasTexture(engine, scene, a.surface, 'leaf-surface', false) };
 }
 
@@ -274,7 +274,7 @@ export function createTrees(scene, clipmap, atmo, matLib, streamer, wind) {
   // change): the forest floor, the understory, the grass under trees and the light under the
   // crowns all follow it.
   // pine, oak, birch, shrub, log; acacia, deadwood, tamarisk, palm (the erg's cast no canopy: no forest haze or floor there): radius (m) at scale 1, opacity
-const CROWN_R = [3.2, 6.5, 4.2, 1.6, 0, 0, 0, 0, 0], CROWN_A = [0.85, 0.95, 0.6, 0.35, 0, 0, 0, 0, 0];
+const CROWN_R = [4.3, 7.0, 3.4, 1.6, 0, 0, 0, 0, 0], CROWN_A = [0.85, 0.95, 0.6, 0.35, 0, 0, 0, 0, 0];
   let canopyDirty = true;
   // The far list: filled by buildCanopy (its whole-world pass), tiled for placeFar.
   const IMP_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('imp') === '0';   // ?imp=0: no far forest (comparison shots)
@@ -289,6 +289,7 @@ const CROWN_R = [3.2, 6.5, 4.2, 1.6, 0, 0, 0, 0, 0], CROWN_A = [0.85, 0.95, 0.6,
   for (let si = 0; si < 3; si++) for (let v = 0; v < IMP.variants; v++) {
     bakeList.push({ geom: growTree(SPECIES_IDS[si], 1000 + si * 131 + v * 17, 0), barkLayer: MAT[SPECIES[SPECIES_IDS[si]].bark] });
   }
+  releaseGrown();
   const imp = createImpostors(scene, atmo, { trees: bakeList, leafColor: atlas, leafSurface: atlases.surface, barkAlb: matLib.alb, n: IMP.n, px: IMP.px, max: IMP.max });
   // The far edge fades over the last third of the reach (on Low's 1.1 km a 200 m band showed as a speckled stripe on the hills).
   imp.params.set(LOD_OUT - HYST - 6, LOD_OUT + HYST + 6, IMP.r * 0.62, IMP.r);

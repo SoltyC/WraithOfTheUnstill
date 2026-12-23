@@ -96,7 +96,7 @@ fn meadowSurface(wp: vec3f, Ng: vec3f, Nc: vec3f, fp: f32, state: vec4f, canopy:
     var wT = 1.0;
     var wD = rise * 0.4 + 0.12 * smoothstep(0.3, 0.8, n3);   // thin wind-worn grass on the rises (was 0.8: the meadow read yellow)
     var wS = max(damp * 0.7, smoothstep(0.32, 0.5, slope)) + state.y * 0.8; // wet state: bared, muddy
-    let turf = mdLayer(MAT_TURF, p, 0.42, Ng, fp, vec3f(0.085, 0.15, 0.035) * meadowTint(p), 0.35);
+    let turf = mdLayer(MAT_TURF, p, 0.42, Ng, fp, vec3f(0.076, 0.112, 0.030) * meadowTint(p), 0.35);
     var dry = turf; var soil = turf;
     if (wD > 0.04) { dry = mdLayer(MAT_GRASS_GROUND, p + vec2f(31.0, 5.0), 0.38, Ng, fp, vec3f(0.19, 0.2, 0.085), 0.6); } else { wD = 0.0; }
     if (wS > 0.04) { soil = mdLayer(MAT_SOIL, p + vec2f(-13.0, 41.0), 0.33, Ng, fp, vec3f(0.12, 0.09, 0.06), 0.6); } else { wS = 0.0; }
@@ -116,7 +116,7 @@ fn meadowSurface(wp: vec3f, Ng: vec3f, Nc: vec3f, fp: f32, state: vec4f, canopy:
   // layers' heights decide where the litter ends and the turf begins).
   if (wF0 > 0.001) {
     let ff = mdLayer(MAT_FOREST_FLOOR, p + vec2f(7.0, -23.0), 0.36, Ng, fp, vec3f(0.11, 0.085, 0.06), 0.7);
-    let lt = mdLayer(MAT_FOREST_LITTER, p + vec2f(-29.0, 11.0), 0.45, Ng, fp, vec3f(0.15, 0.1, 0.06), 0.75);
+    let lt = mdLayer(MAT_FOREST_LITTER, p + vec2f(-29.0, 11.0), 0.45, Ng, fp, vec3f(0.112, 0.082, 0.056), 0.82);
     let ms = mdLayer(MAT_MOSS, p + vec2f(3.0, 37.0), 0.5, Ng, fp, vec3f(0.07, 0.1, 0.035), 0.6);
     let n4 = noised(p * 0.09 + 13.0).x;
     var wf = 1.0 * (0.6 + ff.h);
