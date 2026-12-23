@@ -37,7 +37,7 @@ export const SPECIES = {
   // climb and spread, small leaves only on the flat top.
   acacia: { height: [5, 9], trunkR: [0.16, 0.28], trunkLean: 0.18, crownStart: [0.3, 0.45], levels: 3,
     whorl: false, branches: [5, 8], branchAngle: [0.75, 1.15], branchLen: [0.5, 0.72], droop: 0.0, up: 0.55,
-    child: { count: [3, 5], angle: [0.7, 1.2], len: [0.45, 0.62] }, leafSize: [0.9, 1.4], leafDensity: 2.2, flatTop: 0.72, cell: 0, bark: 'bark-oak' },
+    child: { count: [3, 5], angle: [0.7, 1.2], len: [0.45, 0.62] }, leafSize: [0.9, 1.4], leafDensity: 2.2, flatTop: 0.72, cell: 0, cards: 1, bark: 'bark-oak' },
   // A dead tree, bleached: the acacia's bones without leaves.
   deadwood: { height: [5, 10], trunkR: [0.18, 0.32], trunkLean: 0.25, crownStart: [0.3, 0.5], levels: 3,
     whorl: false, branches: [4, 7], branchAngle: [0.6, 1.1], branchLen: [0.35, 0.55], droop: 0.05, up: 0.4,
@@ -108,7 +108,7 @@ export function growTree(speciesId, seed, lod = 0) {
     const side = norm(cross(up, [R() - 0.5, 0.2, R() - 0.5]));
     const fwd = norm(cross(side, up));
     const variant = Math.floor(R() * 4); // four sprites per species cell row
-    const cards = 2;
+    const cards = sp.cards || 2;
     for (let c = 0; c < cards; c++) {
       const ax = c === 0 ? side : c === 1 ? fwd : norm(add(side, fwd));
       const ay = c === 2 ? norm(add(up, fwd, -0.8)) : up;

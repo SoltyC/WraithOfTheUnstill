@@ -55,6 +55,7 @@ download folder. The oak leaves are cut from the earlier atlas, kept as `tools/m
 | oak | [LeafSet016](https://ambientcg.com/view?id=LeafSet016) (ambientCG) | CC0 | oak sprays |
 | birch | [shrub_01](https://polyhaven.com/a/shrub_01) (Poly Haven) | CC0 | birch sprays (toothed, pointed leaves) |
 | hazel | [shrub_03](https://polyhaven.com/a/shrub_03) (Poly Haven) | CC0 | the understory shrub (round, heart-based leaves) |
+| ground ferns (`ground-ferns.webp`) | [fern_02](https://polyhaven.com/a/fern_02) (Poly Haven) | CC0 | the leaflets of the woodland ferns and dead bracken |
 
 Not used: Geo-Scatter's free Plant Library. Its terms allow commercial work but not redistributing the plants
 (geoscatter.com, FAQ, read 2026-12-23), and a browser game serves its files to everyone who opens it.

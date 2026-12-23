@@ -8,6 +8,8 @@
 # 4 × 4 cells of 1024: rows pine, oak, birch, hazel; four sprays each. A spray is a real-size piece of branch: a
 # woody stem, side shoots, leaves along them, each leaf turned and tilted on its own and shading the ones behind it.
 #   leaf-sprays.webp          albedo (sRGB) + cut-out
+#   ground-ferns.webp         three fern fronds of 512 (green, young, dead) for render/groundAtlas.js: scanned fronds
+#                             (Poly Haven fern_02 {Diffuse,Alpha}_2k) set as the leaflets of a woodland fern
 #   leaf-sprays-surface.webp  rg = normal xy in card space, b = thickness (veins, twigs)
 # Card frame (world/trees/generator.js spray()): u right, v up, the stem comes in at (0.5, 0.04).
 
@@ -16,7 +18,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 
-SRC, OLD, OUT = sys.argv[1:4]
+SRC, OLD, OUT = sys.argv[1:4]      # (a fourth argument, ferns, stops after the ferns)
 CELL, SS = 1024, 2
 N = CELL * SS
 rng = np.random.default_rng(20261223)
@@ -244,6 +246,24 @@ def row(r):
         ks.append(round((lo + hi) / 2, 3))
     print(name, 'covers %.3f' % base, 'mean albedo', mean, 'alpha by mip', ks, flush=True)
     return np.concatenate(C, 1), np.concatenate(F, 1)
+
+def ferns():
+    col, alpha = s2l(load(f'{SRC}/fern_02/Diffuse_2k.jpg', 'RGB')), load(f'{SRC}/fern_02/Alpha_2k.png', 'L'); F = []
+    for x0, y0, x1, y1 in [(180, 200, 440, 1960), (650, 30, 940, 1570), (1100, 30, 1350, 1030), (1470, 210, 1712, 1840), (1050, 1030, 1290, 1990)]:
+        c, a = col[y0:y1, x0:x1], alpha[y0:y1, x0:x1]; lab, _ = nd.label(a > 0.5); big = np.argmax(np.bincount(lab.ravel())[1:]) + 1
+        F += cut(c, np.where(nd.binary_dilation(lab == big, iterations=2), a, 0), None, 20000, lambda c, h, w, n: n > 8000, up=True)
+    out = []
+    for tone, pairs, bend, seed in (((0.046, 0.072, 0.024), 21, 0.14, 1), ((0.062, 0.092, 0.028), 17, 0.28, 2), ((0.115, 0.066, 0.036), 19, 0.12, 3)):
+        global rng
+        rng = np.random.default_rng(seed); cv = Canvas(); rach, _ = curve(0.5, 0.005, -bend * 0.4, 0.93, bend, 24); P = []
+        for k in range(pairs):
+            t = 0.13 + 0.85 * k / pairs; l = 0.42 * math.sin(math.pi * min(1, t * 1.02 + 0.10)) ** 0.8 * (1.12 - 0.42 * t) + 0.02
+            for sd in (-1, 1): x, y, a = along(rach, min(0.995, t + sd * 0.006)); P.append((x, y, a + sd * (1.25 - 0.55 * t) + U(-0.06, 0.06), min(l * U(0.92, 1.05), (0.985 - (x if sd > 0 else 1 - x)) / 0.98)))
+        for i, (x, y, a, l) in enumerate(P[::-1]): cv.leaf(pick(F), x, y, a, l, np.array(tone) * U(0.80, 1.18) * (0.72 + 0.4 * (1 - y)), roll=U(-0.45, 0.45), pitch=U(-0.2, 0.3), shade=0.3, keep=0.55)
+        cv.twig(rach, 0.0065, 0.002, np.array(tone) * np.array([1.6, 1.0, 1.0])); c, a, _, _ = cv.done(); out.append(np.asarray(Image.fromarray((np.dstack([l2s(c), a]) * 255).clip(0, 255).astype(np.uint8), 'RGBA').resize((512, 512), Image.BOX)))
+    os.makedirs(OUT, exist_ok=True); Image.fromarray(np.concatenate(out, 1), 'RGBA').save(f'{OUT}/ground-ferns.webp', quality=88, method=5, exact=True)
+ferns()
+if len(sys.argv) > 4 and sys.argv[4] == 'ferns': sys.exit()
 
 import multiprocessing as mp
 with mp.get_context('fork').Pool(4) as pool: R = pool.map(row, range(4))

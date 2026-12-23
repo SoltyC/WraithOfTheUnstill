@@ -276,6 +276,15 @@ function drawCell(ctx, id, C, R) {
 }
 
 /** Draw the ground-cover atlas onto an OffscreenCanvas and return it. */
+/** @type {ImageBitmap | null} */
+let ferns = null;
+/** The scanned fern fronds (tools/models/spray_atlas.py): green, young, dead. Fetched before the atlas is drawn. */
+export async function preloadGroundFerns() {
+  const r = await fetch(`${import.meta.env.BASE_URL}textures/ground-ferns.webp`);
+  if (!r.ok) throw new Error(`ground atlas: ground-ferns.webp ${r.status}`);
+  ferns = await createImageBitmap(await r.blob());
+}
+
 export function drawGroundAtlas() {
   const { size, cell, cols } = GC_ATLAS;
   const cv = new OffscreenCanvas(size, size), ctx = cv.getContext('2d');
@@ -284,7 +293,9 @@ export function drawGroundAtlas() {
     const col = id % cols, row = Math.floor(id / cols);
     ctx.save(); ctx.translate(col * cell, row * cell);
     ctx.beginPath(); ctx.rect(3, 3, cell - 6, cell - 6); ctx.clip();
-    drawCell(ctx, id, cell, rng(id * 7919 + 17));
+    const frond = [GC.FERN, GC.FERN_YOUNG, GC.BRACKEN].indexOf(id);
+    if (frond >= 0 && ferns) ctx.drawImage(ferns, frond * 512, 0, 512, 512, 0, 0, cell, cell);
+    else drawCell(ctx, id, cell, rng(id * 7919 + 17));
     ctx.restore();
   }
   return cv;

@@ -160,6 +160,7 @@ export async function createWorld(g) {
   for (const m of grass.materials) bindShadows(m, shadows);
   grass.freeze();
   // Ground cover (Phase 8): leaf drifts, ferns, flowers, clover — built on the GPU like the grass.
+  await (await import('../render/groundAtlas.js')).preloadGroundFerns();
   const groundCover = (await import('../render/groundcover.js')).createGroundCover(scene, content.clipmap, atmosphere, grass.push, wind);
   for (const m of groundCover.materials) bindShadows(m, shadows);
   groundCover.freeze();

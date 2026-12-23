@@ -288,7 +288,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let canopy = canopyAt(wp.xz);
   let ao = fragmentInputs.vAo;
   let diff = clamp((dot(N, L) + 0.25) / 1.25, 0.0, 1.0);
-  let sky = shIrradiance(N) * uniforms.envMisc.w * ao * canopySky(canopy);
+  // Thin leaves take the sky on both sides, and the sunlit plants round them pass light on (as shaders/leaf.wgsl.js leafDeep).
+  let sky = (shIrradiance(N) + shIrradiance(-N) * 0.6) * uniforms.envMisc.w * ao * canopySky(canopy) + key * max(L.y, 0.0) * vec3f(0.9, 1.0, 0.55) * ao * (1.0 - 0.6 * canopy) * (0.07 / PI);
   var col = albedo * (key * diff * vis / PI + sky + canopyFill(canopy, N) * ao);
   // Light through thin leaves and petals toward the sun.
   let back = pow(clamp(dot(-V, L), 0.0, 1.0), 3.0) * tn.z;
